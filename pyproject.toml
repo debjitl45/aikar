@@ -1,18 +1,68 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aikar"
-version = "0.1.6"
-description = "Aikar helps in Tax calculations using Python."
+dynamic = ["version"]
+description = "Indian income tax: both regimes, capital gains, ITR forms, interest and refunds."
 readme = "README.md"
-requires-python = ">=3.7"
-license = { text = "MIT" }
+requires-python = ">=3.8"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
   { name = "Debjit Karmakar", email = "karmadebjit@gmail.com" }
 ]
+keywords = [
+  "india", "income tax", "tax", "itr", "capital gains", "hra", "tds", "advance tax",
+  "old regime", "new regime", "aaykar",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business :: Financial :: Accounting",
+  "Typing :: Typed",
+]
 dependencies = []
+
+[project.optional-dependencies]
+itr = ["jsonschema>=4"]
+
+[project.scripts]
+aikar = "aikar.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/debjitl45/aikar"
+Changelog = "https://github.com/debjitl45/aikar/blob/main/CHANGELOG.md"
+Issues = "https://github.com/debjitl45/aikar/issues"
+
+[tool.setuptools]
+packages = ["aikar", "aikar.rules"]
+
+[tool.setuptools.package-data]
+aikar = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "aikar.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]

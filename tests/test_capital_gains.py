@@ -90,7 +90,7 @@ def test_holding_period_counts_months_not_days(bought, sold, rate):
     (("equity", -1, "01/01/2024", "01/01/2025"), {}),
     (("equity", 100, "01/01/2025", "01/01/2024"), {}),
     (("equity", 100, "01/01/2016", "31/03/2018"), {}),   # before the rules modelled here
-    (("crypto", 100, "01/01/2024", "01/01/2025"), {}),
+    (("stamps", 100, "01/01/2024", "01/01/2025"), {}),
     (("gold", 100, "01/01/2025", "01/06/2025"), {"slab_rate": 30}),
 ])
 def test_bad_input_is_rejected(args, kwargs):

@@ -1,37 +1,21 @@
 from aikar._validation import require_amount
 from aikar.deduction_validation_and_clubbing import classify_and_sanitize_deductions
 from aikar.exceptions import AikarException
+from aikar.rules import get_rules
 
 CESS_RATE = 0.04
+DEFAULT_YEAR = '2025-26'
 
-NEW_REGIME_SLABS = [
-    (400000, 0.00),
-    (800000, 0.05),
-    (1200000, 0.10),
-    (1600000, 0.15),
-    (2000000, 0.20),
-    (2400000, 0.25),
-    (float('inf'), 0.30)
-]
 
+def _as_floats(bands):
+    return [(float('inf') if limit is None else limit, float(rate)) for limit, rate in bands]
+
+
+# FY 2025-26 rates. Other years come from aikar.rules.
+NEW_REGIME_SLABS = _as_floats(get_rules(DEFAULT_YEAR).new.slabs)
 # (taxable income above which the rate applies, surcharge rate)
-NEW_REGIME_SURCHARGE = [(5000000, 0.10), (10000000, 0.15), (20000000, 0.25)]
-OLD_REGIME_SURCHARGE = NEW_REGIME_SURCHARGE + [(50000000, 0.37)]
-
-
-def _old_regime_slabs(age):
-    if age >= 80:
-        exempt_limit = 500000
-    elif age >= 60:
-        exempt_limit = 300000
-    else:
-        exempt_limit = 250000
-    return [
-        (exempt_limit, 0.0),
-        (500000, 0.05),
-        (1000000, 0.2),
-        (float('inf'), 0.3)
-    ]
+NEW_REGIME_SURCHARGE = _as_floats(get_rules(DEFAULT_YEAR).new.surcharge)
+OLD_REGIME_SURCHARGE = _as_floats(get_rules(DEFAULT_YEAR).old.surcharge)
 
 
 def _slab_tax(taxable_income, slabs):
@@ -59,7 +43,9 @@ def _surcharge(taxable_income, tax, slabs, surcharge_bands):
 
 class IncomeTaxCalculator:
     """
-    Income tax on the salary of a resident individual, at FY 2025-26 rates.
+    Income tax on the salary of a resident individual.
+
+    For other income, sales, or a comparison of regimes, use aikar.compute_tax().
 
     deductions: amounts keyed by section or common name, e.g. {'80C': 150000, 'HRA': 90000}.
         'HRA' is the exempt part of HRA, not the HRA received.
@@ -67,10 +53,11 @@ class IncomeTaxCalculator:
         If it is left out, the limit is worked out on the whole income, which is too generous.
     government_employee: raises the old regime's employer NPS limit from 10% to 14%.
     parents_are_seniors: raises the limit on '80D parents' from 25,000 to 50,000.
+    year: financial year, e.g. '2025-26'.
     """
 
     def __init__(self, income, age, regime, deductions=None, *, basic_salary=None,
-                 government_employee=False, parents_are_seniors=False):
+                 government_employee=False, parents_are_seniors=False, year=DEFAULT_YEAR):
         self.income = income
         self.age = age
         self.regime = regime.lower()
@@ -78,6 +65,7 @@ class IncomeTaxCalculator:
         self.basic_salary = basic_salary
         self.government_employee = government_employee
         self.parents_are_seniors = parents_are_seniors
+        self.year = year
         self.validation()
 
     def validation(self):
@@ -85,6 +73,7 @@ class IncomeTaxCalculator:
             raise AikarException("Invalid regime. Please choose 'new' or 'old'.")
         if self.age < 0 or self.age > 100:
             raise AikarException("Invalid age. Age should be between 0 and 100.")
+        get_rules(self.year)
         require_amount("Income", self.income)
         if self.basic_salary is not None:
             require_amount("Basic salary", self.basic_salary)
@@ -96,7 +85,9 @@ class IncomeTaxCalculator:
             require_amount(f"Deduction value for '{key}'", value)
 
     def _allowed_deductions(self):
-        employer_nps_rate = 0.14 if self.regime == 'new' or self.government_employee else 0.10
+        limits = get_rules(self.year).regime(self.regime)
+        employer_nps_rate = float(
+            limits.government_nps_rate if self.government_employee else limits.employer_nps_rate)
         salary = self.income if self.basic_salary is None else self.basic_salary
         allowed = classify_and_sanitize_deductions(
             self.deductions,
@@ -110,18 +101,12 @@ class IncomeTaxCalculator:
 
     def calculate(self):
         self.validation()
-        if self.regime == 'new':
-            standard_deduction = 75000
-            slabs = NEW_REGIME_SLABS
-            surcharge_bands = NEW_REGIME_SURCHARGE
-            rebate_limit = 1200000
-            slab_tax_label = "Tax Before Rebate"
-        else:
-            standard_deduction = 50000
-            slabs = _old_regime_slabs(self.age)
-            surcharge_bands = OLD_REGIME_SURCHARGE
-            rebate_limit = 500000
-            slab_tax_label = "Base Tax"
+        limits = get_rules(self.year).regime(self.regime)
+        standard_deduction = limits.standard_deduction
+        slabs = _as_floats(limits.slabs_for_age(self.age))
+        surcharge_bands = _as_floats(limits.surcharge)
+        rebate_limit = limits.rebate_income_limit
+        slab_tax_label = "Tax Before Rebate" if self.regime == 'new' else "Base Tax"
 
         deductions = self._allowed_deductions()
         taxable_income = max(0, self.income - sum(deductions.values()) - standard_deduction)
@@ -132,7 +117,7 @@ class IncomeTaxCalculator:
         rebate = 0
         if taxable_income <= rebate_limit:
             rebate = slab_tax
-        elif self.regime == 'new':
+        elif limits.rebate_marginal_relief:
             rebate = max(0, slab_tax - (taxable_income - rebate_limit))
         tax = slab_tax - rebate
 
