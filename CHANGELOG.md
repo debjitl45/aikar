@@ -14,6 +14,7 @@
 
 - `aikar gains` takes several files, since brokers export one year at a time, and `--set SYMBOL=ASSET`.
 - `aikar file` shows the filing date it assumed.
+- A shorter README. The details are now in `docs/guide.md`.
 
 ## 0.2.0
 
