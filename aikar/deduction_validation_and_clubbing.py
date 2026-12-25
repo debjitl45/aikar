@@ -1,5 +1,6 @@
 # Define the tax deduction categories and their respective limits
-from typing import Dict, List
+import warnings
+from typing import Dict
 
 # Grouping of deductions under umbrella sections with limits
 DEDUCTION_CATEGORIES = {
@@ -15,11 +16,23 @@ DEDUCTION_CATEGORIES = {
     },
     "80CCD(2)": {
         "aliases": ["employer nps", "corporate nps", "80ccd(2)", "80CCD2", "80ccd2"],
-        "limit": 200000  # 10% of Basic+DA, handled separately
+        "limit": None  # Share of Basic+DA, passed in as employer_nps_limit
     },
     "80D": {
-        "aliases": ["health insurance", "medical insurance", "80d self", "80d parents", "80d", "80D"],
-        "limit": 100000  # max assuming both are senior citizens
+        "aliases": ["health insurance", "medical insurance", "80d self", "80d"],
+        "limit": 25000  # 50,000 for senior citizens
+    },
+    "80D parents": {
+        "aliases": ["80d parents"],
+        "limit": 25000  # 50,000 if the parents are senior citizens
+    },
+    "HRA": {
+        "aliases": ["hra", "hra exemption"],
+        "limit": None  # The exempt amount, already worked out by the caller
+    },
+    "24(b)": {
+        "aliases": ["home loan", "home loan interest", "24(b)", "24b"],
+        "limit": 200000  # Self-occupied house
     },
     "80EEA": {
         "aliases": ["home loan interest affordable", "80eea"],
@@ -52,9 +65,12 @@ DEDUCTION_CATEGORIES = {
 }
 
 
-def classify_and_sanitize_deductions(user_inputs: Dict[str, int]) -> Dict[str, int]:
+def classify_and_sanitize_deductions(user_inputs: Dict[str, int], age: int = 0,
+                                     parents_are_seniors: bool = False,
+                                     employer_nps_limit: float = None) -> Dict[str, int]:
     """
     Given user inputs (free-text categories and claimed amounts), group and sanitize them into standard sections.
+    Unrecognised categories are left out, with a warning.
     """
     section_totals = {key: 0 for key in DEDUCTION_CATEGORIES.keys()}
 
@@ -64,15 +80,24 @@ def classify_and_sanitize_deductions(user_inputs: Dict[str, int]) -> Dict[str, i
             if normalized_key in details["aliases"]:
                 section_totals[section] += amount
                 break
+        else:
+            warnings.warn(f"Ignored '{raw_key}': it is not a deduction aikar recognises.", stacklevel=4)
 
-    # Apply 80C group limit
-    total_80C = section_totals["80C"]
-    if total_80C > DEDUCTION_CATEGORIES["80C"]["limit"]:
-        section_totals["80C"] = DEDUCTION_CATEGORIES["80C"]["limit"]
+    limits = {section: details["limit"] for section, details in DEDUCTION_CATEGORIES.items()}
+    limits["80CCD(2)"] = employer_nps_limit
+    if parents_are_seniors:
+        limits["80D parents"] = 50000
+    if age >= 60:
+        limits["80D"] = 50000
+        # Senior citizens claim savings interest under 80TTB instead of 80TTA
+        section_totals["80TTB"] += section_totals["80TTA"]
+        section_totals["80TTA"] = 0
+    elif section_totals["80TTB"]:
+        warnings.warn("Ignored 80TTB: it is only for people aged 60 or over. Use 80TTA.", stacklevel=4)
+        section_totals["80TTB"] = 0
 
-    # Apply other limits
     for section, amount in section_totals.items():
-        limit = DEDUCTION_CATEGORIES[section]["limit"]
+        limit = limits[section]
         if limit is not None and amount > limit:
             section_totals[section] = limit
 
