@@ -46,7 +46,7 @@ def test_form(person, expected):
 def test_due_dates():
     assert form().due_date == date(2026, 7, 31)
     assert form(businesses=SHOP).due_date == date(2026, 8, 31)
-    assert form(businesses=Business(profit=1), audit=True).due_date == date(2026, 10, 31)
+    assert form(businesses=Business(profit=1), audit=True).due_date == date(2026, 11, 21)
 
 
 def test_old_regime_reminders():

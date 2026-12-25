@@ -14,7 +14,7 @@ from aikar.planning import Tip, break_even_deductions, savings_tips, what_if
 from aikar.rules import new_section
 from aikar.salary import TakeHome, salary_options, take_home
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "ASSET_TYPES", "AikarException", "Business", "CapitalGainsCalculator", "Deductions", "Donation",

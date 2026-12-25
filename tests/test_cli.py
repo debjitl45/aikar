@@ -29,6 +29,18 @@ def test_gains(capsys, tmp_path):
     assert "Long-term:  ₹500" in run(capsys, "gains", str(path))[1].out
 
 
+def test_gains_from_several_files(capsys, tmp_path):
+    rows = ("LIQUIDBEES,INF732E01037,buy,2025-05-01,1,100", "LIQUIDBEES,INF732E01037,sell,2025-06-01,1,150")
+    paths = []
+    for number, row in enumerate(rows):
+        paths.append(tmp_path / f"{number}.csv")
+        paths[-1].write_text(f"symbol,isin,side,date,qty,price\n{row}\n", encoding="utf-8")
+    code, output = run(capsys, "gains", *map(str, paths), "--set", "LIQUIDBEES=debt fund", "--json")
+    gain, = json.loads(output.out)["gains"]
+    assert (code, gain["section"], gain["gain"], output.err) == (0, "slab", 50, "")
+    assert run(capsys, "gains", str(paths[0]), "--set", "nonsense")[0] == 1
+
+
 def test_take_home(capsys):
     assert len(json.loads(run(capsys, "takehome", "2400000", "--json")[1].out)) == 6
     assert "In hand/month" in run(capsys, "takehome", "2400000")[1].out
@@ -40,7 +52,8 @@ def test_file(capsys, tmp_path):
                                 "taxes_paid": {"tds": 100000}}), encoding="utf-8")
     data = json.loads(run(capsys, "file", str(path), "--json")[1].out)
     assert (data["form"], data["settlement"]["refund"]) == ("ITR-1", 2500)
-    assert "Refund: ₹2,500" in run(capsys, "file", str(path))[1].out
+    text = run(capsys, "file", str(path))[1].out
+    assert "Refund: ₹2,500" in text and "If filed on 31 July 2026:" in text
 
 
 def test_late_return_uses_the_new_regime(capsys, tmp_path):

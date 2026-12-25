@@ -98,7 +98,12 @@ print(len(sales), sales[0].cost, sales[0].proceeds)  # 1 5600 6400
 print(matched.holdings[0].quantity)  # 6
 ```
 
-Include purchases from earlier years, so that every sale has a matching purchase. For mutual funds, read your CAMS or KFintech statement with [casparser](https://pypi.org/project/casparser/), save it as JSON, and pass the path to `trades_from_cas()`.
+Include purchases from earlier years, so that every sale has a matching purchase. If your broker gives one file per year, read each one and add the lists together.
+
+- **Bonus shares and splits** aren't in broker files. Add `Trade("RELIANCE", "bonus", "2024-10-28", 10)` for 10 bonus shares, or `Trade("NESTLEIND", "split", "2024-01-05", 10)` for a 1-to-10 split.
+- **Mergers and demergers** need the new shares entered as purchases, with the original date and your share of the cost.
+- **Gold bonds and gold ETFs** are recognised by ISIN. For other ETFs that don't hold Indian shares, pass the type: `read_trades(path, assets={"LIQUIDBEES": "debt fund"})`.
+- **Mutual funds**: read a detailed CAMS or KFintech statement with [casparser](https://pypi.org/project/casparser/), save it as JSON, and pass the path to `trades_from_cas()`. NSDL and CDSL statements don't show what you paid, so they can't be used.
 
 ## Filing
 
@@ -144,7 +149,7 @@ print(salary_options(2400000)[0].employer_nps)  # 168000
 
 ```bash
 aikar tax --salary 1500000 --basic 600000 --hra 300000 --rent 240000 --city Delhi --80c 150000
-aikar gains tradebook.csv --year 2025-26
+aikar gains trades-2023.csv trades-2025.csv --year 2025-26
 aikar takehome 2400000
 aikar file me.json --filed-on 2026-07-20
 ```

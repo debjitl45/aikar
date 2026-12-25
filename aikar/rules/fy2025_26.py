@@ -26,6 +26,6 @@ RULES = YearRules(
     dividend_interest_rate=Decimal("0.20"),
     due_date=date(2026, 7, 31),
     due_date_business=date(2026, 8, 31),
-    due_date_audit=date(2026, 10, 31),
+    due_date_audit=date(2026, 11, 21),  # extended by CBDT on 28 September 2026
     last_date_belated=date(2026, 12, 31),
 )

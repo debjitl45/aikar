@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 from aikar._validation import round_rupee, round_to_ten
 from aikar.deductions import allowed_deductions
 from aikar.exceptions import AikarException
+from aikar.forms import why_not_simple
 from aikar.gains import SaleGain, sale_gain
 from aikar.hra import hra_exempt_part
 from aikar.models import ZERO, Business, HouseProperty, Loss, Taxpayer, _choice
@@ -558,7 +559,8 @@ def _compute(person: Taxpayer, rules: YearRules, regime: str, slab_gains_first: 
             note = f"{float(item.rate * 100):g}% on {format_inr(item.taxable)}"
         steps.append(Step(f"{SECTION_LABELS[item.section]} ({item.section})",
                           round_rupee(item.tax), note))
-    rebate = _rebate(person, limits, regime, total_income, lines, notes)
+    simple_form = not why_not_simple(person, total_income, lines.special, gains, carried)
+    rebate = _rebate(person, limits, regime, total_income, lines, simple_form, notes)
     if rebate:
         steps.append(Step("Less rebate (87A)", -round_rupee(rebate)))
     if lines.surcharge:
@@ -611,7 +613,7 @@ def _sum_income(income: _Income) -> Decimal:
     return sum(income.slab.values(), ZERO) + sum((i.amount for i in income.special), ZERO)
 
 
-def _rebate(person, limits, regime, total_income, lines, notes) -> Decimal:
+def _rebate(person, limits, regime, total_income, lines, simple_form, notes) -> Decimal:
     """Section 87A: resident individuals only."""
     if not person.resident or person.kind != "individual":
         return ZERO
@@ -622,15 +624,25 @@ def _rebate(person, limits, regime, total_income, lines, notes) -> Decimal:
             (i.tax for i in lines.special if i.section != "112A"), ZERO)
         return min(rebatable, Decimal(limits.rebate_max))
 
-    # The department's return forms leave the tax-free part of 112A gains out of this test
-    shares = [item for item in lines.special if item.section == "112A"]
-    tax_free = min(sum((item.amount for item in shares), ZERO),
-                   Decimal(max((item.exempt_limit for item in shares), default=0)))
-    income = total_income - tax_free
-    if income <= limits.rebate_income_limit:
-        rebate = min(lines.slab_tax, Decimal(limits.rebate_max))
-    else:
-        rebate = max(ZERO, lines.slab_tax - (income - limits.rebate_income_limit))
+    def rebate_on(income):
+        if income <= limits.rebate_income_limit:
+            return min(lines.slab_tax, Decimal(limits.rebate_max))
+        return max(ZERO, lines.slab_tax - (income - limits.rebate_income_limit))
+
+    # The department's checks leave gains on shares out of the income limit in ITR-1 (rule 191 for
+    # AY 2026-27) and ITR-4 (rule 227), but not in ITR-2 (rule 484) or ITR-3 (rule 988)
+    shares = sum((item.amount for item in lines.special if item.section == "112A"), ZERO)
+    rebate = rebate_on(total_income)
+    without_shares = rebate_on(total_income - shares)
+    if rebate != without_shares:
+        limit = format_inr(limits.rebate_income_limit)
+        if simple_form:
+            rebate = without_shares
+            notes.append(f"Tax-free gains on shares were left out of the rebate's {limit} income "
+                         "limit, as the department does in ITR-1 and ITR-4.")
+        else:
+            notes.append(f"All gains on shares count towards the rebate's {limit} income limit, as "
+                         "the department does in ITR-2 and ITR-3.")
     if lines.special_tax and lines.slab_tax and (
             rebate or total_income - sum(i.amount for i in lines.special)
             <= limits.rebate_income_limit):

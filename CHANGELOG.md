@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1
+
+### Fixed
+
+- New regime rebate: 0.2.0 showed too little tax for some people who file ITR-2 or ITR-3. All long-term gains on shares now count towards the ₹12 lakh income limit there (₹7 lakh for 2024-25), as they do in the department's checks. They are still left out for ITR-1 and ITR-4. Check again any result where slab income is near the limit and there are such gains.
+- The 2025-26 due date for audited returns is 21 November 2026, after the extension of 28 September 2026.
+- `read_trades()` took gold bonds and gold ETFs as shares. It now recognises them by ISIN, and warns about other ETFs and units.
+- `read_trades()` skips rejected and cancelled orders, reads times written after the date in more layouts, and explains Excel files.
+- `trades_from_cas()` explains NSDL, CDSL and summary statements. It crashed or returned nothing.
+
+### Added
+
+- `aikar gains` takes several files, since brokers export one year at a time, and `--set SYMBOL=ASSET`.
+- `aikar file` shows the filing date it assumed.
+
 ## 0.2.0
 
 ### Changes that can affect you

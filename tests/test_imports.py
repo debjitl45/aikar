@@ -16,6 +16,42 @@ def test_tradebook():
     assert (sale.name, sale.quantity, sale.cost, sale.proceeds) == ("INFY", 4, 5600, 6400)
 
 
+def test_yearly_files_with_title_rows(tmp_path):
+    paths = [tmp_path / "2023.csv", tmp_path / "2025.csv"]
+    header, buy, sell = ZERODHA.splitlines(True)
+    for path, row in zip(paths, (buy, sell)):
+        path.write_text(f"Client ID,AB1234\n\nTradebook for Equity\n\n{header}{row}", encoding="utf-8")
+    assert match_fifo(read_trades(paths[0]) + read_trades(paths[1])).sales[0].cost == 5600
+
+
+def test_gold_bonds_and_funds_are_not_taken_as_shares():
+    rows = ZERODHA + "".join(
+        f"{symbol},{isin},2025-06-10,NSE,EQ,EQ,buy,false,1,10,3\n" for symbol, isin in (
+            ("GOLDBEES", "INF204KB17I5"), ("SGBAUG28V", "IN0020200187"),
+            ("LIQUIDBEES", "INF732E01037"), ("EMBASSY", "INE041025011")))
+    with pytest.warns(UserWarning, match="something else: EMBASSY, LIQUIDBEES"):
+        assets = {trade.name: trade.asset for trade in read_trades(io.StringIO(rows))}
+    assert assets == {"INFY": "equity", "GOLDBEES": "gold etf", "SGBAUG28V": "sgb",
+                      "LIQUIDBEES": "equity", "EMBASSY": "equity"}
+    given = read_trades(io.StringIO(rows), assets={"LIQUIDBEES": "debt fund", "EMBASSY": "equity"})
+    assert [t.asset for t in given if t.name == "LIQUIDBEES"] == ["debt fund"]
+
+
+def test_times_and_order_status():
+    trades = read_trades(io.StringIO(
+        "Stock name,Symbol,ISIN,Type,Quantity,Value,Execution date and time,Order status\n"
+        "INFOSYS LTD,INFY,INE009A01021,BUY,10,14205,03-04-2023 09:32 AM,Executed\n"
+        "INFOSYS LTD,INFY,INE009A01021,BUY,10,14205,,Rejected\n"))
+    assert [(t.name, t.amount, t.on.day) for t in trades] == [("INFY", 14205, 3)]
+
+
+def test_excel_file_is_explained(tmp_path):
+    path = tmp_path / "trades.xlsx"
+    path.write_bytes(b"PK\x03\x04rest")
+    with pytest.raises(AikarException, match="Save the sheet as CSV"):
+        read_trades(path)
+
+
 def test_other_column_names_and_title_rows(tmp_path):
     path = tmp_path / "trades.csv"
     path.write_text("Trades of A Person\n\nScrip Name,Buy/Sell,Trade Date,Qty,Value,Brokerage\n"
@@ -72,6 +108,10 @@ def test_fund_statement_warnings():
         assert trades_from_cas(cas("UNKNOWN"))[0].asset == "other fund"
     with pytest.warns(UserWarning, match="GIFT_OUT"):
         trades_from_cas(cas(extra=[("2025-07-01", "GIFT_OUT", None, "-5")]))
+    with pytest.raises(AikarException, match="NSDL and CDSL"):
+        trades_from_cas({"accounts": [], "file_type": "NSDL"})
+    with pytest.raises(AikarException, match="summary"):
+        trades_from_cas({**cas(), "cas_type": "SUMMARY"})
     with pytest.raises(AikarException, match="starts after"):
         trades_from_cas(cas(opening="10.5"))
 

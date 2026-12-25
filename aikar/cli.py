@@ -49,8 +49,11 @@ def _parser() -> argparse.ArgumentParser:
     tax.add_argument("--city", default="", help="city of the rented house")
 
     gains = command("gains", "Capital gains from a broker's trade CSV.", _gains)
-    gains.add_argument("csv", help="CSV with every purchase, including earlier years")
+    gains.add_argument("csv", nargs="+",
+                       help="one or more CSVs with every purchase, including earlier years")
     gains.add_argument("--asset", default="equity", help="asset type (default equity)")
+    gains.add_argument("--set", action="append", default=[], metavar="SYMBOL=ASSET", dest="assets",
+                       help="asset type of one symbol, e.g. --set LIQUIDBEES='debt fund'")
 
     home = command("takehome", "In-hand pay for ways to split a CTC.", _take_home)
     home.add_argument("ctc")
@@ -101,14 +104,22 @@ def _tax(args):
 
 
 def _gains(args):
-    matched = match_fifo(read_trades(args.csv, asset=args.asset))
+    assets = {}
+    for item in args.assets:
+        symbol, equals, asset = item.partition("=")
+        if not equals:
+            raise AikarException(f"--set needs SYMBOL=ASSET, not '{item}'.")
+        assets[symbol] = asset
+    matched = match_fifo([trade for path in args.csv
+                          for trade in read_trades(path, asset=args.asset, assets=assets)])
     gains = [sale_gain(sale) for sale in matched.sales_in(args.year)]
     intraday = matched.intraday_profit.get(args.year, 0)
     totals = {"short_term": 0, "long_term": 0}
-    lines = [f"{'Name':<20} {'Bought':<10} {'Sold':<10} {'Term':<5} {'Gain':>14}"]
+    lines = [f"{'Name':<20} {'Asset':<16} {'Bought':<10} {'Sold':<10} {'Term':<5} {'Gain':>14}"]
     for gain in gains:
         totals["long_term" if gain.rule.long_term else "short_term"] += gain.gain
-        lines.append(f"{gain.sale.name[:20]:<20} {gain.sale.bought_on} {gain.sale.sold_on} "
+        sale = gain.sale
+        lines.append(f"{sale.name[:20]:<20} {sale.asset[:16]:<16} {sale.bought_on} {sale.sold_on} "
                      f"{'long' if gain.rule.long_term else 'short':<5} {format_inr(gain.gain):>14}")
     lines += ["", f"Short-term: {format_inr(totals['short_term'])}",
               f"Long-term:  {format_inr(totals['long_term'])}",
@@ -152,6 +163,7 @@ def _file(args):
     lines = [_comparison_text(comparison) if regime is None else result.explain(), "",
              f"Form: {form.form} ({'; '.join(form.reasons)})",
              f"Due date: {form.due_date:%d %B %Y}",
+             f"If filed on {settlement.filed_on:%d %B %Y}:",
              f"Interest: {format_inr(settlement.interest)}   "
              f"Late fee: {format_inr(settlement.late_fee)}",
              amount, *(f"To do: {item}" for item in form.todo)]

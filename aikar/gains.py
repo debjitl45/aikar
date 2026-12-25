@@ -264,11 +264,17 @@ def match_fifo(trades: List[Trade]) -> Matched:
     return Matched(sales, intraday_profit, holdings)
 
 
+def _plain(quantity) -> str:
+    text = f"{quantity:f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _sell(trade: Trade, lots) -> List[Sale]:
     held = sum((lot.quantity for lot in lots), ZERO)
     if trade.quantity > held:
         raise AikarException(
-            f"{trade.name}: {trade.quantity} sold on {trade.on} but only {held} held. "
+            f"{trade.name}: {_plain(trade.quantity)} sold on {trade.on} but only "
+            f"{_plain(held)} held. "
             "Add the earlier purchases, bonus shares or splits.")
     sales, left = [], trade.quantity
     while left > 0:

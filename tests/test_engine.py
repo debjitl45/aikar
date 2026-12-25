@@ -192,6 +192,15 @@ class TestSpecialRates:
     def test_tax_free_share_gains_do_not_cost_the_rebate(self):
         assert tax(other=other(1200000), sales=equity(100000)).total_tax == 0
 
+    def test_other_forms_count_all_gains_towards_the_rebate_limit(self):
+        # 10,73,000 at slab rates is 47,300. ITR-2 (gains over 1.25 lakh): total income is 12,63,000
+        result = tax(other=other(1073000), sales=equity(190000))
+        assert (result.rebate, result.total_tax) == (0, 57642)
+        # ITR-2 for another reason, with the same tax-free gains that leave ITR-1 users the rebate
+        person = dict(other=other(1150000), sales=equity(100000))
+        assert tax(**person).total_tax == 0
+        assert tax(director=True, **person).total_tax == 52000  # relief: 50,000 over 12 lakh, + cess
+
     def test_crypto_losses_are_ignored(self):
         def crypto(cost, proceeds):
             return Sale("crypto", "2025-05-01", "2025-06-01", cost, proceeds, expenses=500)

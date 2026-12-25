@@ -9,11 +9,10 @@ from typing import List, Optional
 from aikar._validation import round_rupee, round_to_ten, to_date, to_money
 from aikar.engine import TaxResult, compute_tax
 from aikar.exceptions import AikarException
+from aikar.forms import why_not_simple
 from aikar.models import ZERO, Taxpayer, _as_list, _Input
 from aikar.rules import YearRules, get_rules
 
-SIMPLE_FORM_INCOME_LIMIT = 5000000
-SIMPLE_FORM_GAIN_LIMIT = 125000
 ADVANCE_TAX_FROM = 10000
 
 
@@ -26,36 +25,6 @@ class ReturnForm:
     todo: List[str] = field(default_factory=list)
 
 
-def _why_not_simple(person: Taxpayer, result: TaxResult) -> List[str]:
-    """Reasons that rule out ITR-1 and ITR-4."""
-    sections = {item.section: item.amount for item in result.special_income}
-    gains_112a = sections.pop("112A", ZERO)
-    reasons = []
-    if not person.resident:
-        reasons.append("not a resident")
-    if result.total_income - gains_112a > SIMPLE_FORM_INCOME_LIMIT:
-        reasons.append("total income is over ₹50 lakh")
-    if len(person.houses) > 2:
-        reasons.append("more than two house properties")
-    if any(gain.rule.section != "112A" for gain in result.gains):
-        reasons.append("capital gains other than long-term gains on listed shares and equity funds")
-    elif gains_112a > SIMPLE_FORM_GAIN_LIMIT:
-        reasons.append("long-term gains on shares are over ₹1.25 lakh")
-    if "115BB" in sections:
-        reasons.append("lottery or gaming winnings")
-    if person.other.agricultural > 5000:
-        reasons.append("agricultural income is over ₹5,000")
-    if person.losses or result.losses_carried_forward:
-        reasons.append("losses brought forward or to carry forward")
-    if person.director:
-        reasons.append("director in a company")
-    if person.unlisted_shares:
-        reasons.append("held unlisted shares")
-    if person.foreign_assets or person.foreign:
-        reasons.append("foreign income or assets")
-    return reasons
-
-
 def suggest_form(person: Taxpayer, result: TaxResult, audit: bool = False) -> ReturnForm:
     """
     The return form to use and its due date. audit: True if the accounts must be audited.
@@ -64,10 +33,9 @@ def suggest_form(person: Taxpayer, result: TaxResult, audit: bool = False) -> Re
     deducted under section 194N, also rule out ITR-1 and ITR-4.
     """
     rules = get_rules(result.year)
-    blockers = _why_not_simple(person, result)
+    blockers = why_not_simple(person, result.total_income, result.special_income, result.gains,
+                              result.losses_carried_forward)
     if person.businesses:
-        if any(not b.presumptive for b in person.businesses):
-            blockers.insert(0, "business income that is not presumptive (44AD or 44ADA)")
         form = "ITR-3" if blockers else "ITR-4"
         reasons = blockers or ["presumptive business income under section 44AD or 44ADA"]
         due_date = rules.due_date_audit if audit else rules.due_date_business
