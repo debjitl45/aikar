@@ -87,15 +87,30 @@ left = settle(me, result, TaxesPaid(tds=120000))
 print(left.refund, left.balance)  # 11190 0
 ```
 
-## No Python needed
+## Use it without writing code
 
-The same answers from your terminal:
+Once aikar is installed, you can type these in your terminal:
 
 ```bash
+# Old or new regime, for a salary of 15 lakh with 1.5 lakh in 80C
 aikar tax --salary 1500000 --80c 150000
+
+# Tax and monthly in-hand pay for different ways to split a CTC of 24 lakh
 aikar takehome 2400000
+
+# Gains on shares you sold, from the trade file (CSV) you download from your broker
 aikar gains my-trades.csv
 ```
+
+The first one starts with:
+
+```text
+New regime: ₹97,500
+Old regime: ₹2,10,600
+The new regime is cheaper by ₹1,13,100.
+```
+
+The trade file must include the purchases, even from earlier years. If your computer can't find `aikar`, type `python -m aikar` instead.
 
 ## More you can do
 
